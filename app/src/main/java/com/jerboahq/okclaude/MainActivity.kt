@@ -37,10 +37,10 @@ class MainActivity : Activity() {
         col.addView(button("3. Battery: no restrictions") {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         })
-        col.addView(button("Start listening") {
-            startForegroundService(Intent(this, WakeService::class.java)); refresh()
-        })
+        col.addView(button("4. Xiaomi: allow Autostart") { openAutostart() })
+        col.addView(button("Start listening") { start() })
         col.addView(button("Stop listening") {
+            Bridge.prefs(this).edit().putBoolean("enabled", false).apply()
             stopService(Intent(this, WakeService::class.java)); refresh()
         })
         col.addView(button("Test: open Claude voice now") {
@@ -57,7 +57,23 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, 0)
         })
         setContentView(col)
+        if (intent.getBooleanExtra(EXTRA_START, false)) start()
     }
+
+    private fun start() {
+        Bridge.prefs(this).edit().putBoolean("enabled", true).apply()
+        startForegroundService(Intent(this, WakeService::class.java)); refresh()
+    }
+
+    /** Xiaomi's own Autostart screen, or the app's settings page on other phones. */
+    private fun openAutostart() {
+        val miui = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        try { startActivity(miui) } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    companion object { const val EXTRA_START = "start" }
 
     override fun onResume() { super.onResume(); refresh() }
 

@@ -1,5 +1,6 @@
 package com.jerboahq.okclaude
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -99,11 +100,12 @@ class WakeService : Service(), RecognitionListener {
         @Suppress("DEPRECATION")
         pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "okclaude:wake")
             .acquire(5_000)
-        val launch = packageManager.getLaunchIntentForPackage(Bridge.CLAUDE)
-        if (launch == null) { notify("Claude app not installed"); return }
-        Bridge.markPending()
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        startActivity(launch)
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            // Claude cannot show over the lock screen: ask for unlock first, then open it.
+            startActivity(Intent(this, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else if (!Bridge.launchClaude(this)) {
+            notify("Claude app not installed")
+        }
     }
 
     override fun onPartialResult(hypothesis: String) { if (WakePhrases.matches(hypothesis)) onWake() }
