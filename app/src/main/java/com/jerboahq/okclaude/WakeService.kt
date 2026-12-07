@@ -55,6 +55,7 @@ class WakeService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         unregisterReceiver(screenReceiver)
+        clearUnlockWait()
         speech?.let { it.stop(); it.shutdown() }
         speech = null
         model?.close(); model = null
@@ -101,11 +102,30 @@ class WakeService : Service(), RecognitionListener {
         pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "okclaude:wake")
             .acquire(5_000)
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            // Claude cannot show over the lock screen: ask for unlock first, then open it.
+            // Claude cannot show over the lock screen. Show the unlock prompt, and open
+            // Claude only on USER_PRESENT: HyperOS reports keyguard-dismiss success too early.
+            openAfterUnlock()
             startActivity(Intent(this, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else if (!Bridge.launchClaude(this)) {
             notify("Claude app not installed")
         }
+    }
+
+    private var unlockReceiver: BroadcastReceiver? = null
+
+    private fun openAfterUnlock() {
+        unlockReceiver?.let { unregisterReceiver(it) }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { clearUnlockWait(); Bridge.launchClaude(this@WakeService) }
+        }
+        unlockReceiver = r
+        registerReceiver(r, IntentFilter(Intent.ACTION_USER_PRESENT))
+        main.postDelayed({ clearUnlockWait() }, 30_000)
+    }
+
+    private fun clearUnlockWait() {
+        unlockReceiver?.let { unregisterReceiver(it) }
+        unlockReceiver = null
     }
 
     override fun onPartialResult(hypothesis: String) { if (WakePhrases.matches(hypothesis)) onWake() }
