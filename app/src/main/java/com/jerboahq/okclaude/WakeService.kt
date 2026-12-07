@@ -70,6 +70,7 @@ class WakeService : Service(), RecognitionListener {
         if (!screenOn && !Bridge.listenScreenOff(this)) return@post
         try {
             val rec = Recognizer(m, 16000f, WakePhrases.grammar(WakePhrases.DEFAULT))
+                .apply { setWords(true) } // per-word confidence for WakePhrases.matches
             waking = false
             speech = SpeechService(rec, 16000f).also { it.startListening(this) }
             notify("Listening for “OK Claude”")
@@ -128,8 +129,12 @@ class WakeService : Service(), RecognitionListener {
         unlockReceiver = null
     }
 
-    override fun onPartialResult(hypothesis: String) { if (WakePhrases.matches(hypothesis)) onWake() }
-    override fun onResult(hypothesis: String) { if (WakePhrases.matches(hypothesis)) onWake() }
+    // Partial results fire on half-heard speech; decide only on a finished utterance.
+    override fun onPartialResult(hypothesis: String) {}
+    override fun onResult(hypothesis: String) {
+        if (WakePhrases.matches(hypothesis)) onWake() else if (hypothesis.contains("claude") || hypothesis.contains("ashley"))
+            Log.d(TAG, "rejected: $hypothesis")
+    }
     override fun onFinalResult(hypothesis: String) {}
     override fun onError(e: Exception) { Log.e(TAG, "recognizer error", e); pause(); main.postDelayed({ resume() }, 3_000) }
     override fun onTimeout() { pause(); resume() }
